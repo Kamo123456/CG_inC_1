@@ -2,10 +2,96 @@
 //
 
 #include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <map>
+
+using namespace std;
+
+double precision = 0.00001;
+
+struct Point {
+    int X;
+    int Y;
+};
+
+struct Vertex {
+    int vertNum;
+    Point point;
+    bool isEar;
+    int prev;
+    int next;
+};
+
+
+vector<Vertex> vertexes;
+
+
+int Left(Point A, Point B, Point C) {
+    Point vectorAB;
+    Point vectorAC;
+    vectorAB.X = B.X - A.X;
+    vectorAB.Y = B.Y - A.Y;
+    vectorAC.X = C.X - A.X;
+    vectorAC.Y = C.Y - A.Y;
+    double vectProd = vectorAB.X * vectorAC.Y - vectorAB.Y * vectorAC.X;
+    return vectProd > precision ? 1 : (vectProd < -precision ? -1 : 0);
+}
+
+bool InCone(Point a, Point b, Point a1, Point a2) {
+    int ALR1 = Left(a, b, a1);
+    int ALR2 = Left(a, b, a2);
+    return ALR1 * ALR2 == -1;
+}
+
+void Read(){
+    
+    ifstream file("polyline.txt");
+    if (file.is_open()) {
+        int n;
+        double x, y;
+        while (file>>n>>x>>y)
+        {
+            Vertex vert;
+            vert.vertNum = n;
+            vert.point = Point(x, y);
+            vert.isEar = false;
+            vertexes.push_back(vert);
+        }
+        n = vertexes.size();
+        if (n==1){
+            vertexes[0].prev = vertexes[0].vertNum;
+            vertexes[0].next = vertexes[0].vertNum;
+        }
+        else
+        {
+            for (size_t i = 0; i < n; i++)
+            {
+                if (i == 0) {
+                    vertexes[i].prev = vertexes[n - 1].vertNum;
+                    vertexes[i].next = vertexes[i+1].vertNum;
+                }
+                else if (i == n - 1) {
+                    vertexes[i].prev = vertexes[n - 1].vertNum;
+                    vertexes[i].next = vertexes[0].vertNum;
+                }
+                else {
+                    vertexes[i].prev = vertexes[i - 1].vertNum;
+                    vertexes[i].next = vertexes[i + 1].vertNum;
+                }
+            }
+        }
+    }
+}
+
+void definition() {
+
+}
 
 int main()
 {
-    std::cout << "Hello World!\n";
+    cout << "Hello World!\n";
     // check1
          
 } 

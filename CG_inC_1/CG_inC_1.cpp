@@ -11,88 +11,198 @@ using namespace std;
 
 double precision = 0.00001;
 
+int vertInitNum;
+
 struct Point {
-    int X;
-    int Y;
+    double X;
+    double Y;
 };
+
+Point operator+(const Point& a, const Point& b) {
+    return { a.X + b.X, a.Y + b.Y };
+}
+Point operator-(const Point& a, const Point& b) {
+    return { a.X - b.X, a.Y - b.Y };
+}
+Point operator-(const Point& a) {
+    return { -a.X, -a.Y};
+}
+double operator*(const Point& a, const Point& b) {
+    return  a.X * b.Y - a.Y + b.X;
+}
+bool operator==(const Point& a, const Point& b) {
+    return a.X == b.X && a.Y == b.Y;
+}
 
 struct Vertex {
     int vertNum;
     Point point;
     bool isEar;
-    int prev;
-    int next;
+    Vertex* prev;
+    Vertex* next;
 };
 
 
 vector<Vertex> vertexes;
 
 
-int Left(Point A, Point B, Point C) {
-    Point vectorAB;
-    Point vectorAC;
-    vectorAB.X = B.X - A.X;
-    vectorAB.Y = B.Y - A.Y;
-    vectorAC.X = C.X - A.X;
-    vectorAC.Y = C.Y - A.Y;
-    double vectProd = vectorAB.X * vectorAC.Y - vectorAB.Y * vectorAC.X;
+int ProdInt(Point A, Point B, Point C) {
+    Point vectorAB = B - A;
+    Point vectorAC = C - A;
+    double vectProd = vectorAB * vectorAC;
     return vectProd > precision ? 1 : (vectProd < -precision ? -1 : 0);
 }
 
-bool InCone(Point a, Point b, Point a1, Point a2) {
-    int ALR1 = Left(a, b, a1);
-    int ALR2 = Left(a, b, a2);
-    return ALR1 * ALR2 == -1;
+bool InCone(Point A, Point B, Point A1, Point A2) {
+    // points A1, A, A2 are on polyline
+    int ALR1 = ProdInt(A, B, A1);
+    int ALR2 = ProdInt(A, B, A2);
+    int A1AA2 = ProdInt(A, A1, A2);
+    if (A1AA2 != -1) return ALR1 * ALR2 == -1;
+    else return ALR1 * ALR2 != -1;    
+}
+
+bool BetweenCollinear(Point A, Point B, Point Check) {
+    if (A.X != B.X) return (A.X <= Check.X && Check.X <= B.X)
+        || (A.X >= Check.X && Check.X >= B.X);
+    else return (A.Y <= Check.Y && Check.Y <= B.Y)
+        || (A.Y >= Check.Y && Check.Y >= B.Y);
+}
+
+bool Intersected(Point A, Point B, Point C, Point D) {
+    int ALR1 = ProdInt(A, B, C);
+    int ALR2 = ProdInt(A, B, D);
+    int CLR1 = ProdInt(C, D, A);
+    int CLR2 = ProdInt(C, D, B);
+    if (ALR1 == 0) return BetweenCollinear(A, B, C);
+    if (ALR2 == 0) return BetweenCollinear(A, B, D);
+    if (CLR1 == 0) return BetweenCollinear(C, D, A);
+    if (CLR2 == 0) return BetweenCollinear(C, D, B);
+    return ALR1 * ALR2 == -1 && CLR1 * CLR2 == -1;
+}
+
+bool IsEar(const Vertex& vert) {
+    Vertex* prev = vert.prev;
+    Vertex* next = vert.next;
+    if (ProdInt(vert.point, next->point, prev->point) != 1) return false;
+    size_t n = vertexes.size();
+    for (size_t i = 0; i < n; i++)
+    {
+        Vertex* curVert = &vertexes[i];
+        Vertex* nextVert = curVert->next;
+        if (curVert == prev || curVert == next || 
+            nextVert == prev || nextVert == next)
+            continue;
+        // if they are intersected
+        if (Intersected(prev->point, next->point, curVert->point, nextVert->point))
+            return false;
+    }
+    return true;
 }
 
 void Read(){
     
     ifstream file("polyline.txt");
     if (file.is_open()) {
-        int n;
+        int n=0;
+        file >> vertInitNum;
         double x, y;
-        while (file>>n>>x>>y)
+        while (file>>x>>y)
         {
             Vertex vert;
             vert.vertNum = n;
             vert.point = Point(x, y);
             vert.isEar = false;
             vertexes.push_back(vert);
+            ++n;
         }
-        n = vertexes.size();
-        if (n==1){
-            vertexes[0].prev = vertexes[0].vertNum;
-            vertexes[0].next = vertexes[0].vertNum;
+        vertInitNum = vertexes.size();
+        if (vertInitNum ==1){
+            vertexes[0].prev = &vertexes[0];
+            vertexes[0].next = &vertexes[0];
         }
         else
         {
-            for (size_t i = 0; i < n; i++)
+            for (size_t i = 0; i < vertInitNum; i++)
             {
                 if (i == 0) {
-                    vertexes[i].prev = vertexes[n - 1].vertNum;
-                    vertexes[i].next = vertexes[i+1].vertNum;
+                    vertexes[i].prev = &vertexes[vertInitNum - 1];
+                    vertexes[i].next = &vertexes[i+1];
                 }
-                else if (i == n - 1) {
-                    vertexes[i].prev = vertexes[n - 1].vertNum;
-                    vertexes[i].next = vertexes[0].vertNum;
+                else if (i == vertInitNum - 1) {
+                    vertexes[i].prev = &vertexes[vertInitNum - 2];
+                    vertexes[i].next = &vertexes[0];
                 }
                 else {
-                    vertexes[i].prev = vertexes[i - 1].vertNum;
-                    vertexes[i].next = vertexes[i + 1].vertNum;
+                    vertexes[i].prev = &vertexes[i - 1];
+                    vertexes[i].next = &vertexes[i + 1];
                 }
             }
         }
     }
+    file.close();
 }
 
-void definition() {
+void EarDefinition() {
+    int n = vertexes.size();
+    for (size_t i = 0; i < n; i++)
+    {
+        Vertex* cur = &vertexes[i];
+        if (IsEar(*cur)) cur->isEar = true;
+        else cur->isEar = false;
+    }
+}
 
+vector<pair<int, int>> Triangulation() {
+    EarDefinition();
+    int n = vertexes.size();
+
+    vector<pair<int, int>> res;
+    Vertex* cur;
+    cur = &vertexes[0];
+    while (n > 3) {
+        Vertex* v2 = cur;
+        // v0, v1, v2, v3, v4
+        // if v2 is Ear
+        // one triangle v0, v1, v3
+        // another triangle v1, v3, v4
+        if (v2->isEar) {
+            Vertex* v1 = v2->prev;
+            Vertex* v0 = v1->prev;
+            Vertex* v3 = v2->next;
+            Vertex* v4 = v3->next;
+            res.push_back({ v1->vertNum, v3->vertNum });
+            v1->next = v3;
+            v3->prev = v1;
+            if (IsEar(*v1)) v1->isEar = true;
+            else v1->isEar = false;
+
+            if (IsEar(*v3)) v3->isEar = true;
+            else v3->isEar = false;
+            cur = v3;
+            n--;
+        }
+        else {
+            cur = cur->next;
+        }
+    }
+    return res;
+}
+
+void Print(vector<pair<int, int>> pairs) {
+    ofstream file("result.txt");
+    for (const auto& p: pairs)
+    {
+        file << p.first << ", " << p.second << endl;
+    }
+    file.close();
 }
 
 int main()
 {
-    cout << "Hello World!\n";
-    // check1
+    Read();
+    auto data = Triangulation();
+    Print(data);
          
 } 
 

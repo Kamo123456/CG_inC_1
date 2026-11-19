@@ -11,7 +11,7 @@ using namespace std;
 
 double precision = 0.00001;
 
-int vertInitNum;
+size_t vertInitNum;
 
 struct Point {
     double X;
@@ -28,10 +28,10 @@ Point operator-(const Point& a) {
     return { -a.X, -a.Y};
 }
 double operator*(const Point& a, const Point& b) {
-    return  a.X * b.Y - a.Y + b.X;
+    return  a.X * b.Y - a.Y * b.X;
 }
 bool operator==(const Point& a, const Point& b) {
-    return a.X == b.X && a.Y == b.Y;
+    return abs(a.X - b.X) < precision && abs(a.Y - b.Y) < precision;
 }
 
 struct Vertex {
@@ -53,13 +53,18 @@ int ProdInt(Point A, Point B, Point C) {
     return vectProd > precision ? 1 : (vectProd < -precision ? -1 : 0);
 }
 
-bool InCone(Point A, Point B, Point A1, Point A2) {
+
+bool InCone(const Vertex& a, const Vertex& b) {
+    Point A = a.point;
+    Point B = b.point;
+
     // points A1, A, A2 are on polyline
-    int ALR1 = ProdInt(A, B, A1);
-    int ALR2 = ProdInt(A, B, A2);
-    int A1AA2 = ProdInt(A, A1, A2);
-    if (A1AA2 != -1) return ALR1 * ALR2 == -1;
-    else return ALR1 * ALR2 != -1;    
+    Point A1 = a.prev->point;
+    Point A2 = a.next->point;
+    int A1AA2 = ProdInt(A, A2, A1);
+    if (A1AA2 != -1) return ProdInt(A, B, A1) == 1 && ProdInt(A, A2, B) == 1;
+    else return !(ProdInt(A, A1, B) == 1 && ProdInt(A, B, A2) == 1);       
+    
 }
 
 bool BetweenCollinear(Point A, Point B, Point Check) {
@@ -84,7 +89,11 @@ bool Intersected(Point A, Point B, Point C, Point D) {
 bool IsEar(const Vertex& vert) {
     Vertex* prev = vert.prev;
     Vertex* next = vert.next;
+    // check convex vertex
     if (ProdInt(vert.point, next->point, prev->point) != 1) return false;
+    // check inCone both sides
+    if (!InCone(*prev, *next) || !InCone(*next, *prev)) return false;
+
     size_t n = vertexes.size();
     for (size_t i = 0; i < n; i++)
     {
@@ -105,7 +114,6 @@ void Read(){
     ifstream file("polyline.txt");
     if (file.is_open()) {
         int n=0;
-        file >> vertInitNum;
         double x, y;
         while (file>>x>>y)
         {
@@ -117,60 +125,54 @@ void Read(){
             ++n;
         }
         vertInitNum = vertexes.size();
-        if (vertInitNum ==1){
-            vertexes[0].prev = &vertexes[0];
-            vertexes[0].next = &vertexes[0];
+        if (vertexes.size() < 3) {
+            file.close();
+            throw invalid_argument("количество вершин меньше 3");
         }
-        else
+
+        for (size_t i = 0; i < vertInitNum; i++)
         {
-            for (size_t i = 0; i < vertInitNum; i++)
-            {
-                if (i == 0) {
-                    vertexes[i].prev = &vertexes[vertInitNum - 1];
-                    vertexes[i].next = &vertexes[i+1];
-                }
-                else if (i == vertInitNum - 1) {
-                    vertexes[i].prev = &vertexes[vertInitNum - 2];
-                    vertexes[i].next = &vertexes[0];
-                }
-                else {
-                    vertexes[i].prev = &vertexes[i - 1];
-                    vertexes[i].next = &vertexes[i + 1];
-                }
+            if (i == 0) {
+                vertexes[i].prev = &vertexes[vertInitNum - 1];
+                vertexes[i].next = &vertexes[i+1];
+            }
+            else if (i == vertInitNum - 1) {
+                vertexes[i].prev = &vertexes[vertInitNum - 2];
+                vertexes[i].next = &vertexes[0];
+            }
+            else {
+                vertexes[i].prev = &vertexes[i - 1];
+                vertexes[i].next = &vertexes[i + 1];
             }
         }
-    }
+        
     file.close();
+    }
+    else throw invalid_argument("файл \" polyline.txt\" не открылся");
 }
 
-void EarDefinition() {
-    int n = vertexes.size();
-    for (size_t i = 0; i < n; i++)
-    {
-        Vertex* cur = &vertexes[i];
-        if (IsEar(*cur)) cur->isEar = true;
-        else cur->isEar = false;
-    }
-}
 
 vector<pair<int, int>> Triangulation() {
-    EarDefinition();
-    int n = vertexes.size();
+    size_t n = vertexes.size();
 
     vector<pair<int, int>> res;
     Vertex* cur;
     cur = &vertexes[0];
+    int attempts = 0;
     while (n > 3) {
+        if (attempts > n) {
+            throw invalid_argument("нет ушей");
+        }
         Vertex* v2 = cur;
         // v0, v1, v2, v3, v4
         // if v2 is Ear
         // one triangle v0, v1, v3
         // another triangle v1, v3, v4
-        if (v2->isEar) {
+        if (IsEar(*v2)) {
             Vertex* v1 = v2->prev;
-            Vertex* v0 = v1->prev;
+            //Vertex* v0 = v1->prev;
             Vertex* v3 = v2->next;
-            Vertex* v4 = v3->next;
+            //Vertex* v4 = v3->next;
             res.push_back({ v1->vertNum, v3->vertNum });
             v1->next = v3;
             v3->prev = v1;
@@ -185,6 +187,7 @@ vector<pair<int, int>> Triangulation() {
         else {
             cur = cur->next;
         }
+        attempts++;
     }
     return res;
 }

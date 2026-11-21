@@ -5,7 +5,8 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#include <map>
+#include <stdexcept>
+
 
 using namespace std;
 
@@ -68,7 +69,7 @@ bool InCone(const Vertex& a, const Vertex& b) {
 }
 
 bool BetweenCollinear(Point A, Point B, Point Check) {
-    if (A.X != B.X) return (A.X <= Check.X && Check.X <= B.X)
+    if (abs(A.X - B.X) > precision) return (A.X <= Check.X && Check.X <= B.X)
         || (A.X >= Check.X && Check.X >= B.X);
     else return (A.Y <= Check.Y && Check.Y <= B.Y)
         || (A.Y >= Check.Y && Check.Y >= B.Y);
@@ -94,18 +95,16 @@ bool IsEar(const Vertex& vert) {
     // check inCone both sides
     if (!InCone(*prev, *next) || !InCone(*next, *prev)) return false;
 
-    size_t n = vertexes.size();
-    for (size_t i = 0; i < n; i++)
-    {
-        Vertex* curVert = &vertexes[i];
+    Vertex* curVert = next;
+    do {
         Vertex* nextVert = curVert->next;
-        if (curVert == prev || curVert == next || 
-            nextVert == prev || nextVert == next)
-            continue;
-        // if they are intersected
-        if (Intersected(prev->point, next->point, curVert->point, nextVert->point))
-            return false;
-    }
+        if (curVert != prev && nextVert != prev && curVert != next && nextVert != next) {
+            if (Intersected(prev->point, next->point, curVert->point, nextVert->point))
+                return false;
+        }
+        curVert = nextVert;
+    } while (curVert != next);
+
     return true;
 }
 
@@ -151,46 +150,70 @@ void Read(){
     else throw invalid_argument("файл \" polyline.txt\" не открылся");
 }
 
+void EarInit() {
+    for (size_t i = 0; i < vertInitNum; i++)
+    {
+        vertexes[i].isEar = (IsEar(vertexes[i]));
+    }
+}
+
+
+// здесь два цикла потому что если мы удалим одно ухо, то соединив v1 с v3,
+// v1 может внезапно стать ухом если таковой до этого не была
 
 vector<pair<int, int>> Triangulation() {
     size_t n = vertexes.size();
-
     vector<pair<int, int>> res;
-    Vertex* cur;
-    cur = &vertexes[0];
-    int attempts = 0;
-    while (n > 3) {
-        if (attempts > n) {
-            throw invalid_argument("нет ушей");
-        }
-        Vertex* v2 = cur;
-        // v0, v1, v2, v3, v4
-        // if v2 is Ear
-        // one triangle v0, v1, v3
-        // another triangle v1, v3, v4
-        if (IsEar(*v2)) {
-            Vertex* v1 = v2->prev;
-            //Vertex* v0 = v1->prev;
-            Vertex* v3 = v2->next;
-            //Vertex* v4 = v3->next;
-            res.push_back({ v1->vertNum, v3->vertNum });
-            v1->next = v3;
-            v3->prev = v1;
-            if (IsEar(*v1)) v1->isEar = true;
-            else v1->isEar = false;
 
-            if (IsEar(*v3)) v3->isEar = true;
-            else v3->isEar = false;
-            cur = v3;
-            n--;
+    EarInit(); 
+
+    Vertex* v2;
+    Vertex* head = &vertexes[0];
+
+    //Если подать на вход битый многоугольник (например, самопересекающийся или 
+    // с обходом вершин по часовой стрелке), внутренний цикл 
+    // do ... while (v2 != head) дойдет до head, выйдет, 
+    // но внешний while (n > 3) никогда не остановится, так как n не уменьшилось. 
+    // Нужен флаг bool earFound = false; перед do, и если после цикла !earFound,
+    // выбрасывать throw runtime_error("Ухо не найдено...").
+    bool earFound = false;
+
+    // v0, v1, v2, v3, v4
+    // if v2 is Ear
+    // one triangle v0, v1, v3
+    // another triangle v1, v3, v4
+    while (n > 3) {
+        v2 = head;
+        earFound = false;
+        do {
+            if (v2->isEar) { 
+                earFound = true;
+                Vertex* v1 = v2->prev;
+                Vertex* v3 = v2->next;
+
+                res.push_back({ v1->vertNum, v3->vertNum });
+
+                v1->next = v3;
+                v3->prev = v1;
+
+                // Переклеиваем стикеры ТОЛЬКО двум соседям
+                v1->isEar = IsEar(*v1);
+                v3->isEar = IsEar(*v3);
+
+                head = v3;
+                n--;
+                break;
+            }
+            v2 = v2->next;
+        } while (v2 != head);
+
+        if (!earFound) {
+            throw runtime_error("Ухо не найдено...");
         }
-        else {
-            cur = cur->next;
-        }
-        attempts++;
     }
     return res;
 }
+
 
 void Print(vector<pair<int, int>> pairs) {
     ofstream file("result.txt");
@@ -201,56 +224,18 @@ void Print(vector<pair<int, int>> pairs) {
     file.close();
 }
 
+
 int main()
 {
-    Read();
-    auto data = Triangulation();
-    Print(data);
+    try
+    {
+        Read();
+        auto data = Triangulation();
+        Print(data);
+    }
+    catch (const std::invalid_argument& e)
+    {
+        cout << "Ошибка: " << e.what() << endl;
+    }
          
 } 
-
-// Запуск программы: CTRL+F5 или меню "Отладка" > "Запуск без отладки"
-// Отладка программы: F5 или меню "Отладка" > "Запустить отладку"
-
-// Советы по началу работы 
-//   1. В окне обозревателя решений можно добавлять файлы и управлять ими.
-//   2. В окне Team Explorer можно подключиться к системе управления версиями.
-//   3. В окне "Выходные данные" можно просматривать выходные данные сборки и другие сообщения.
-//   4. В окне "Список ошибок" можно просматривать ошибки.
-//   5. Последовательно выберите пункты меню "Проект" > "Добавить новый элемент", чтобы создать файлы кода, или "Проект" > "Добавить существующий элемент", чтобы добавить в проект существующие файлы кода.
-//   6. Чтобы снова открыть этот проект позже, выберите пункты меню "Файл" > "Открыть" > "Проект" и выберите SLN-файл.
-
-
-//Начни писать свой triangulate.cpp:
-//
-//Структура Point{ double x, y; }.
-//
-//Функция area2(Point a, Point b, Point c) — удвоенная площадь(знак = ориентация).
-//
-//Функция isEar(...) — проверка, является ли вершина ухом.
-//
-//Основной цикл : пока вершин > 3, ищем ухо, отрезаем, добавляем треугольник.
-//
-//
-//Для учебного проекта — из текстового файла.Формат простой :
-//text
-//
-//5
-//0 0
-//1 0
-//1 1
-//0.5 0.5
-//0 1
-//
-//Первая строка — количество вершин.Дальше — пары x y, по одной на строку, в порядке обхода(по часовой или против — мы определим по знаку площади).
-//
-//Почему так : ты сам контролируешь формат, не зависишь от библиотек, видишь каждую вершину.Для тестов — создаёшь файлы руками.
-//
-//использовать индексы(std::vector<int> next, prev) — безопаснее, без утечек.
-//
-//struct Vertex {
-//    Point p;
-//    int next;  // индекс в векторе
-//    int prev;
-//};
-//std::vector<Vertex> vertices;
